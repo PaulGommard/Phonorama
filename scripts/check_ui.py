@@ -28,8 +28,8 @@ def run(url: str, root: Path):
             str((root / "fixture-inputs/Source B.wav").resolve()),
         ])
         expect(page.get_by_text("Source A.wav", exact=True).first).to_be_visible()
-        page.get_by_role("button", name="Indexer les sources", exact=True).click()
-        expect(page.get_by_text("déjà indexé, transcription conservée.", exact=False).last).to_be_visible(timeout=30000)
+        page.get_by_role("button", name="Préparer mes fichiers", exact=True).click()
+        expect(page.get_by_text("déjà prêt, texte reconnu conservé.", exact=False).last).to_be_visible(timeout=30000)
 
         phrase.fill("Demain, nous parlerons de football.")
         page.get_by_role("button", name="Chercher les extraits", exact=True).click()
@@ -38,14 +38,14 @@ def run(url: str, root: Path):
 
         def download_json(filename):
             with page.expect_download() as pending:
-                page.get_by_text("Télécharger le JSON", exact=True).click()
+                page.get_by_text("Détails du montage (JSON)", exact=True).click()
             target = output / filename
             pending.value.save_as(target)
             return json.loads(target.read_text())
 
         before = download_json("before.json")
         with page.expect_download() as pending:
-            page.get_by_text("Télécharger le WAV", exact=True).click()
+            page.get_by_text("Télécharger l’audio (WAV)", exact=True).click()
         pending.value.save_as(output / "montage.wav")
         assert before["complete"] and len(before["blocks"]) == 2
         # Les lecteurs WaveSurfer sont dans leurs propres Shadow DOM. Les
@@ -65,10 +65,10 @@ def run(url: str, root: Path):
         }""")
         assert played == 3
 
-        page.get_by_role("combobox", name="Bloc à corriger", exact=True).click()
+        page.get_by_role("combobox", name="Passage à écouter ou corriger", exact=True).click()
         page.get_by_role("option", name="2 · football.", exact=True).click()
-        expect(page.get_by_role("combobox", name="Bloc à corriger", exact=True)).to_have_value("2 · football.")
-        page.get_by_role("combobox", name="Occurrence dans les sources", exact=True).click()
+        expect(page.get_by_role("combobox", name="Passage à écouter ou corriger", exact=True)).to_have_value("2 · football.")
+        page.get_by_role("combobox", name="Autre passage disponible", exact=True).click()
         page.get_by_role("option", name="2 · Source B · 00:05,650 → 00:06,350", exact=True).click()
         expect(page.locator(".phrase-block").last).to_contain_text("00:05,630")
         after = download_json("after-occurrence.json")
@@ -82,7 +82,7 @@ def run(url: str, root: Path):
         adjusted = download_json("after-adjustment.json")
         assert adjusted["blocks"][1]["used"]["requested_start_offset_ms"] == -40
         page.screenshot(path=str(output / "complete.png"), full_page=True)
-        download_button = page.get_by_text("Télécharger le WAV", exact=True)
+        download_button = page.get_by_text("Télécharger l’audio (WAV)", exact=True)
         box = download_button.bounding_box()
         assert box and box["y"] + box["height"] <= 900, "Le montage déborde de l'écran de test"
         for zone in page.locator(".zone").all():
@@ -93,7 +93,7 @@ def run(url: str, root: Path):
         page.get_by_role("button", name="Chercher les extraits", exact=True).click()
         expect(page.get_by_text("Aperçu incomplet · 2/3 mots.", exact=False)).to_be_visible(timeout=30000)
         expect(page.locator(".phrase-block.missing")).to_contain_text("licorne")
-        wav = page.get_by_text("Télécharger le WAV", exact=True)
+        wav = page.get_by_text("Télécharger l’audio (WAV)", exact=True)
         assert wav.get_attribute("disabled") is not None or wav.get_attribute("aria-disabled") == "true"
         page.screenshot(path=str(output / "incomplete.png"), full_page=True)
         assert not errors, errors

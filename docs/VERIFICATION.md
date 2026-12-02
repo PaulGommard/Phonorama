@@ -248,3 +248,47 @@ prononciation est calculée mot par mot ; les liaisons, variantes de prononciati
 mots étrangers, sons absents du vocabulaire ou erreurs Whisper peuvent empêcher
 ou dégrader un assemblage. Les résultats doivent être écoutés et corrigés.
 Les navigateurs Safari et les Mac Intel n’ont pas été testés.
+
+---
+
+# Simplification du démarrage — 2 décembre 2026
+
+Le README a été raccourci pour présenter l’installation et le premier montage.
+Le guide utilisateur et la documentation technique sont dans `docs/`, avec la
+carte des fichiers du projet. Les résultats précédents ci-dessus restent un
+historique : leurs anciens libellés de boutons ont depuis été simplifiés.
+
+Vérifications effectuées sur ce Mac :
+
+- Copie propre du code, sans `data/`, modèle ni environnement Python. Le lanceur
+  a réellement créé un environnement Python et installé les dépendances, depuis
+  un autre dossier, avec des espaces dans le chemin du projet.
+- Python 3.11, FFmpeg, eSpeak NG et Homebrew étaient déjà installés sur le Mac.
+  Leur installation sur un Mac neuf n’a donc pas été rejouée. Le lanceur les
+  détecte et n’installe que les outils manquants.
+- Second lancement sans réinstallation : l’instance active est retrouvée.
+  Pour ce contrôle, l’ouverture du navigateur a été remplacée par une commande
+  neutre ; le double-clic dans Finder et le contrôle de sécurité macOS n’ont
+  pas été automatisés. Les tests exécutent le même fichier avec Bash.
+- **35 tests réussis dans l’environnement installé par le lanceur**, et
+  `pip check` sans dépendance cassée. PyAV est passé à **18.1.1**, la correction
+  recommandée après le retrait de 18.1.0 par ses mainteneurs.
+- Parcours navigateur classique réussi sur cette copie : import, déduplication,
+  recherche, trois lecteurs, changement de passage, ajustements et téléchargements.
+- Parcours navigateur avec mots reconstruits réussi : nouveaux libellés,
+  case « Ce mot s’entend correctement », lecture des fragments, corrections et
+  maintien du téléchargement bloqué quand un mot manque.
+- Bibliothèque vide : l’application indique directement de préparer les
+  fichiers avant de chercher et conserve les téléchargements désactivés.
+- Transcription réelle sur CPU avec le modèle `base` déjà en cache, dans le
+  nouvel environnement : le WAV local de test macOS décrit plus haut a donné
+  **15/15 mots couverts**, puis un WAV et un JSON. Ce test n’est pas une nouvelle
+  appréciation auditive humaine du montage.
+- Liens relatifs du README et des guides vérifiés. La capture publiée dans
+  `docs/images/` provient uniquement des données de démonstration à tonalités.
+
+Le lancement automatique cible macOS 15 ou plus récent. La machine de test est
+un Mac Apple Silicon. Le système de fichiers, l’audio et les modèles réels ont
+été vérifiés localement ; cela ne garantit pas une installation sur tous les Mac.
+L’application demande encore l’installation initiale de Homebrew et ne constitue
+pas une application `.app` signée autonome.

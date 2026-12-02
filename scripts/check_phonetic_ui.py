@@ -24,13 +24,13 @@ def run(url):
         expect(page.locator(".phrase-block.reconstructed")).to_contain_text("château")
         expect(page.locator(".phrase-block.reconstructed")).to_contain_text("/ʃa/")
         expect(page.locator(".phrase-block.reconstructed")).to_contain_text("/to/")
-        wav = page.get_by_text("Télécharger le WAV", exact=True)
+        wav = page.get_by_text("Télécharger l’audio (WAV)", exact=True)
 
         def disabled():
             return wav.get_attribute("disabled") is not None or wav.get_attribute("aria-disabled") == "true"
 
         assert disabled()
-        approval = page.get_by_label("J’ai écouté et validé ce mot reconstruit", exact=True)
+        approval = page.get_by_label("Ce mot s’entend correctement", exact=True)
         expect(approval).not_to_be_checked()
         players = page.locator("#block-player audio[src], #context-player audio[src], #montage-player audio[src]")
         expect(players).to_have_count(3)
@@ -50,14 +50,14 @@ def run(url):
 
         def download(name):
             with page.expect_download() as pending:
-                page.get_by_text("Télécharger le JSON", exact=True).click()
+                page.get_by_text("Détails du montage (JSON)", exact=True).click()
             path = output / name
             pending.value.save_as(path)
             return json.loads(path.read_text())
 
         before = download("approved.json")
         assert before["contains_reconstructed_words"] and before["blocks"][1]["approved_by_user"]
-        page.get_by_role("combobox", name="Occurrence dans les sources", exact=True).click()
+        page.get_by_role("combobox", name="Autre passage disponible", exact=True).click()
         page.get_by_role("option", name="2 · Source chapeau · « chapeau » · 00:02,300 → 00:02,600", exact=True).click()
         expect(approval).not_to_be_checked()
         expect(page.locator(".phrase-block.reconstructed")).to_contain_text("00:02,300")
@@ -90,9 +90,9 @@ def run(url):
         expect(page.get_by_text("Aperçu incomplet · 1/3 mots.", exact=False)).to_be_visible()
         expect(page.locator(".phrase-block.reconstructed")).to_have_count(0)
 
-        page.get_by_text("Syllabes et sons · V2", exact=True).click()
+        page.get_by_text("Mots absents : préparer les sons", exact=True).click()
         page.get_by_role("button", name="Préparer les syllabes et sons", exact=True).click()
-        expect(page.get_by_text("8 sons indexés", exact=False).first).to_be_visible()
+        expect(page.get_by_text("8 sons prêts", exact=False).first).to_be_visible()
         assert not errors, errors
         browser.close()
     result = {"url": url, "fixture": "tonalités et alignements IPA contrôlés", "reconstruction": "chapeau + bateau → château",

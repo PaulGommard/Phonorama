@@ -4,6 +4,10 @@ import argparse
 import copy
 import html
 import os
+import json
+import socket
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
@@ -23,6 +27,8 @@ CSS = """
 #title p {color: #64746c; margin-top: 0;}
 .zone {padding: 14px !important; border-radius: 14px !important; background:#fff !important;
  border:1px solid #dce5df !important; max-height:calc(100vh - 130px); overflow-y:auto;}
+.zone > .styler {display:block !important; overflow:visible !important;}
+.zone > .styler > button {width:100%;}
 .zone h2 {font-size: 19px !important; margin: 0 0 8px !important;}
 .phrase-blocks {display:flex; flex-wrap:wrap; gap:8px; padding:4px 0; max-height:260px; overflow:auto;}
 .phrase-block {padding:9px 12px; border:1px solid #bdcfc5; border-radius:9px;
@@ -63,7 +69,8 @@ def transcript_text(service):
 
 def phonetic_status_text(service):
     statuses = service.store.phonetic_status()
-    lines = ["Préparez les sons une fois pour reconstruire les mots absents. Traitement local sur CPU."]
+    lines = ["Étape facultative : permet d’assembler un mot absent avec les sons de vos fichiers. "
+             "À faire une seule fois par fichier ; cela peut prendre plusieurs minutes."]
     for source in service.store.sources(ready_only=True):
         record = statuses.get(source["id"])
         name = html.escape(source["name"])
@@ -73,8 +80,8 @@ def phonetic_status_text(service):
             lines.append(f"**{name}** : sons à repréparer pour cette version.")
         elif record["status"] == "ready":
             info = record["diagnostics"]
-            lines.append(f"**{name}** : {info.get('phone_count', 0)} sons indexés · "
-                         f"{info.get('skipped_words', 0)} mots écartés (alignement incertain).")
+            lines.append(f"**{name}** : {info.get('phone_count', 0)} sons prêts · "
+                         f"{info.get('skipped_words', 0)} mots inutilisables pour cette étape.")
         else:
             lines.append(f"**{name}** : " + (html.escape(record["error"]) or "préparation en cours…"))
     return "\n\n".join(lines)
@@ -113,7 +120,7 @@ def blocks_html(service, plan):
 def create_app(service: Phonorama) -> gr.Blocks:
     with gr.Blocks(title="Phonorama", analytics_enabled=False) as demo:
         state = gr.State(None)
-        gr.Markdown("# Phonorama\nVos enregistrements, une nouvelle phrase.", elem_id="title")
+        gr.Markdown("# Phonorama\nAjoutez vos fichiers → écrivez une phrase → écoutez et téléchargez.", elem_id="title")
         with gr.Row(equal_height=False):
             with gr.Column(scale=1, min_width=270):
                 with gr.Group(elem_classes="zone"):
@@ -124,16 +131,17 @@ def create_app(service: Phonorama) -> gr.Blocks:
                     names = gr.Dataframe(headers=["Fichier", "Nom"], datatype=["str", "str"],
                                          type="array", value=[], interactive=True, column_count=2,
                                          row_count=0, static_columns=[0],
-                                         max_height=130, label="Noms des fichiers", buttons=[])
-                    index = gr.Button("Indexer les sources", variant="primary")
-                    import_status = gr.Markdown("Enregistrements français, même personne.", elem_id="import-status")
+                                         max_height=130, label="Noms des fichiers (facultatif)", buttons=[], visible=False)
+                    index = gr.Button("Préparer mes fichiers", variant="primary")
+                    import_status = gr.Markdown("Une même personne, en français. Préparez les fichiers avant de chercher.",
+                                                elem_id="import-status")
                     library = gr.Dataframe(headers=["Source", "Durée", "État"], value=source_rows(service),
                                            interactive=False, max_height=150, elem_id="sources-table", label="Sources conservées",
                                            buttons=[], column_widths=["40%", "35%", "25%"], wrap=True)
-                    with gr.Accordion("Voir les transcriptions et les erreurs", open=False):
+                    with gr.Accordion("Voir le texte reconnu et les erreurs", open=False):
                         transcripts = gr.Textbox(value=transcript_text(service), show_label=False,
                                                 lines=7, interactive=False, max_lines=12)
-                    with gr.Accordion("Syllabes et sons · V2", open=False):
+                    with gr.Accordion("Mots absents : préparer les sons", open=False):
                         prepare_sounds = gr.Button("Préparer les syllabes et sons")
                         sound_status = gr.Markdown(phonetic_status_text(service), elem_id="phonetic-status")
             with gr.Column(scale=1, min_width=270):
@@ -143,24 +151,25 @@ def create_app(service: Phonorama) -> gr.Blocks:
                                         placeholder="Demain, nous parlerons de football.")
                     phonetic_enabled = gr.Checkbox(label="Reconstruire les mots absents", value=True)
                     search_button = gr.Button("Chercher les extraits", variant="primary")
-                    coverage = gr.Markdown("Les groupes déjà prononcés ensemble restent d’un seul tenant.")
+                    coverage = gr.Markdown("Pour commencer, reprenez quelques mots du texte reconnu dans vos fichiers.")
+                    phrase_view = gr.HTML()
                     with gr.Group(visible=False) as reconstruction_controls:
                         fragment_selector = gr.Dropdown(label="Fragment du mot reconstruit", choices=[], interactive=True)
-                        approval = gr.Checkbox(label="J’ai écouté et validé ce mot reconstruit", value=False)
+                        approval = gr.Checkbox(label="Ce mot s’entend correctement", value=False,
+                                               info="Écoutez-le puis cochez pour autoriser le téléchargement. Cela ne change pas le son.")
                         fragment_only = gr.Checkbox(label="Écouter seulement ce fragment", value=False)
-                    phrase_view = gr.HTML()
             with gr.Column(scale=2, min_width=480):
                 with gr.Group(elem_classes="zone"):
                     gr.Markdown("## 3 · Mon montage")
                     with gr.Row():
-                        selection = gr.Dropdown(label="Bloc à corriger", choices=[], interactive=True)
-                        occurrence = gr.Dropdown(label="Occurrence dans les sources", choices=[], interactive=True)
+                        selection = gr.Dropdown(label="Passage à écouter ou corriger", choices=[], interactive=True)
+                        occurrence = gr.Dropdown(label="Autre passage disponible", choices=[], interactive=True)
                     with gr.Row():
                         start = gr.Number(label="Début · décalage en ms", value=0, step=20,
                                           precision=0, interactive=False)
                         end = gr.Number(label="Fin · décalage en ms", value=0, step=20,
                                         precision=0, interactive=False)
-                    cut_info = gr.Markdown("Réglage par pas de 20 ms. − avance la borne ; + la retarde.")
+                    cut_info = gr.Markdown("Une consonne coupée ? Début : −20 ajoute du son avant. Fin : +20 ajoute du son après.")
                     with gr.Row():
                         isolated = gr.Audio(label="Bloc isolé", type="filepath", interactive=False,
                                             buttons=[], elem_id="block-player")
@@ -169,8 +178,8 @@ def create_app(service: Phonorama) -> gr.Blocks:
                     montage = gr.Audio(label="Montage audio recomposé", type="filepath", interactive=False,
                                        buttons=[], elem_id="montage-player")
                     with gr.Row():
-                        wav = gr.DownloadButton("Télécharger le WAV", interactive=False)
-                        manifest = gr.DownloadButton("Télécharger le JSON", interactive=False)
+                        wav = gr.DownloadButton("Télécharger l’audio (WAV)", interactive=False)
+                        manifest = gr.DownloadButton("Détails du montage (JSON)", interactive=False)
 
         outputs = [state, phrase_view, coverage, selection, occurrence, start, end, cut_info,
                    isolated, context, montage, wav, manifest, reconstruction_controls,
@@ -193,13 +202,14 @@ def create_app(service: Phonorama) -> gr.Blocks:
                     status = (f"**Phrase complète · {covered}/{total} mots.** {rebuilt} mot(s) reconstruit(s) "
                               "validé(s). Export disponible.")
             elif plan["complete"]:
-                status = (f"**Couverture complète · {covered}/{total} mots.** {pending} mot(s) reconstruit(s) "
-                          "à écouter et valider. Export final désactivé.")
+                status = (f"**Couverture complète · {covered}/{total} mots.** Écoutez les {pending} mot(s) orange "
+                          "puis cochez « Ce mot s’entend correctement » pour télécharger.")
             else:
                 status = (f"**Aperçu incomplet · {covered}/{total} mots.** Les mots en rouge sont absents : "
                           "pause de 250 ms par groupe manquant. Export final désactivé.")
                 if plan.get("reconstruction_enabled") and not plan.get("phonetic_sources_ready"):
-                    status += " Préparez les sons dans « Mes sources → Syllabes et sons · V2 » pour tenter de les reconstruire."
+                    status += " Dans « Mes sources → Mots absents : préparer les sons », cliquez sur "
+                    status += "« Préparer les syllabes et sons », puis relancez la recherche."
                 if pending:
                     status += f" {pending} mot(s) reconstruit(s) restent à valider."
             rendered = service.renderer.render(plan)
@@ -245,7 +255,7 @@ def create_app(service: Phonorama) -> gr.Blocks:
                     gr.Checkbox(value=listen_fragment))
 
         def prepare_names(files):
-            return [[Path(path).name, Path(path).stem] for path in files or []]
+            return gr.Dataframe(value=[[Path(path).name, Path(path).stem] for path in files or []], visible=bool(files))
 
         def index_files(files, rows, progress=gr.Progress()):
             if not files:
@@ -254,7 +264,7 @@ def create_app(service: Phonorama) -> gr.Blocks:
             for i, path in enumerate(files):
                 display = Path(path).name
                 name = str(rows[i][1] or "").strip() if rows and i < len(rows) and len(rows[i]) > 1 else ""
-                yield source_rows(service), f"**Fichier {i + 1}/{len(files)} · {display}** — indexation…\n\n" + "\n\n".join(results), transcript_text(service)
+                yield source_rows(service), f"**Fichier {i + 1}/{len(files)} · {display}** — préparation…\n\n" + "\n\n".join(results), transcript_text(service)
 
                 def report(ratio, message):
                     progress((i + ratio) / len(files), desc=f"{i + 1}/{len(files)} · {display} · {message}")
@@ -262,7 +272,7 @@ def create_app(service: Phonorama) -> gr.Blocks:
                 try:
                     source, reused = service.index_file(path, name, report)
                     results.append(f"✓ **{html.escape(source['name'])}** — " +
-                                   ("déjà indexé, transcription conservée." if reused else "indexation terminée."))
+                                   ("déjà prêt, texte reconnu conservé." if reused else "prêt. Vous pouvez écrire votre phrase."))
                 except Exception as exc:
                     results.append(f"✗ **{html.escape(display)}** — {html.escape(str(exc))}")
                 yield source_rows(service), "\n\n".join(results), transcript_text(service)
@@ -270,6 +280,10 @@ def create_app(service: Phonorama) -> gr.Blocks:
 
         def find(text, enable_phonetics):
             try:
+                if not service.store.sources(ready_only=True):
+                    empty = list(invalidate())
+                    empty[2] = "Ajoutez un fichier dans « Mes sources », puis cliquez sur « Préparer mes fichiers » avant de chercher."
+                    return tuple(empty)
                 return view(service.search(text, allow_reconstruction=enable_phonetics))
             except (ValueError, RuntimeError) as exc:
                 raise gr.Error(str(exc)) from exc
@@ -277,7 +291,7 @@ def create_app(service: Phonorama) -> gr.Blocks:
         def prepare_all(progress=gr.Progress()):
             sources = service.store.sources(ready_only=True)
             if not sources:
-                raise gr.Error("Indexez d’abord au moins une source.")
+                raise gr.Error("Cliquez d’abord sur « Préparer mes fichiers » pour reconnaître le texte d’au moins un fichier.")
             for i, source in enumerate(sources):
                 def report(ratio, message):
                     progress((i + ratio) / len(sources), desc=f"{i + 1}/{len(sources)} · {source['name']} · {message}")
@@ -383,15 +397,47 @@ def main():
     parser.add_argument("--model", default=os.environ.get("PHONORAMA_MODEL", "base"),
                         help="Modèle multilingual faster-whisper : tiny, base (défaut), small…")
     parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--open-browser", action=argparse.BooleanOptionalAction, default=False,
+                        help="Ouvre automatiquement Phonorama dans le navigateur")
     args = parser.parse_args()
-    require_ffmpeg()
     args.data_dir = args.data_dir.expanduser().resolve()
+    if not 1 <= args.port <= 65535:
+        parser.error("Le port doit être compris entre 1 et 65535.")
+    address = f"http://127.0.0.1:{args.port}"
+    # Un second double-clic retrouve l'app ouverte au lieu de créer un second indexeur.
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", args.port))
+        except OSError:
+            try:
+                with urllib.request.urlopen(address + "/config", timeout=2) as response:
+                    config = json.load(response)
+                record = json.loads((args.data_dir / "server.json").read_text())
+                existing = (config.get("title") == "Phonorama" and record.get("app_id") == config.get("app_id")
+                            and record.get("port") == args.port)
+            except (OSError, ValueError):
+                existing = False
+            if existing and args.open_browser:
+                print(f"Phonorama est déjà ouvert : {address}", flush=True)
+                webbrowser.open(address)
+                return
+            parser.exit(1, f"\nLe port {args.port} est déjà utilisé. Si Phonorama est ouvert, retrouvez-le à {address}.\n"
+                           "Pour ouvrir une autre instance, choisissez un autre port : python app.py --port 7861\n")
+    try:
+        require_ffmpeg()
+    except RuntimeError as exc:
+        parser.exit(1, f"\n{exc}\nRelancez « Lancer Phonorama.command » pour installer les outils manquants.\n")
     os.environ.setdefault("GRADIO_TEMP_DIR", str(args.data_dir / "gradio-cache"))
     service = Phonorama(args.data_dir, args.model)
     service.store.recover_interrupted()
     demo = create_app(service)
+    record_path = args.data_dir / "server.json"
+    temporary_record = record_path.with_suffix(".tmp")
+    temporary_record.write_text(json.dumps({"app_id": demo.app_id, "port": args.port}))
+    temporary_record.replace(record_path)
     print(f"Sources et index : {service.store.root}", flush=True)
-    demo.queue().launch(server_name="127.0.0.1", server_port=args.port, share=False, inbrowser=False,
+    print(f"Ouvrez {address} dans votre navigateur. Gardez cette fenêtre ouverte ; Ctrl+C pour arrêter.", flush=True)
+    demo.queue().launch(server_name="127.0.0.1", server_port=args.port, share=False, inbrowser=args.open_browser,
                         allowed_paths=[str(service.renderer.root)], css=CSS,
                         theme=gr.themes.Base(primary_hue="green", neutral_hue="slate", spacing_size="sm",
                                              font=["system-ui", "sans-serif"], font_mono=["ui-monospace", "monospace"])
