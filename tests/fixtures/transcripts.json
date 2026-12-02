@@ -1,0 +1,35 @@
+{
+  "description": "Transcriptions contrôlées. Les WAV associés sont des tonalités locales, pas de la parole.",
+  "sources": [
+    {
+      "name": "Source A",
+      "duration": 4.5,
+      "frequency": 220,
+      "words": [
+        {"word": "Demain,", "start": 0.20, "end": 0.65},
+        {"word": "nous", "start": 0.75, "end": 1.00},
+        {"word": "parlerons", "start": 1.10, "end": 1.65},
+        {"word": "de", "start": 1.72, "end": 1.90},
+        {"word": "l’", "start": 1.98, "end": 2.08},
+        {"word": "école.", "start": 2.08, "end": 2.65}
+      ]
+    },
+    {
+      "name": "Source B",
+      "duration": 8.0,
+      "frequency": 330,
+      "words": [
+        {"word": "Je", "start": 0.20, "end": 0.40},
+        {"word": "suis", "start": 0.45, "end": 0.70},
+        {"word": "passionné", "start": 0.80, "end": 1.30},
+        {"word": "de", "start": 1.40, "end": 1.55},
+        {"word": "football.", "start": 1.65, "end": 2.20},
+        {"word": "Je", "start": 4.20, "end": 4.40},
+        {"word": "suis", "start": 4.45, "end": 4.70},
+        {"word": "passionné", "start": 4.80, "end": 5.30},
+        {"word": "de", "start": 5.40, "end": 5.55},
+        {"word": "football.", "start": 5.65, "end": 6.35}
+      ]
+    }
+  ]
+}

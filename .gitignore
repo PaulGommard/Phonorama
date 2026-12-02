@@ -1,0 +1,40 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+data/
+.checks/
+.DS_Store
+
+# Configuration locale et identifiants
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+*.pem
+*.key
+
+# Données privées et médias générés, même hors de data/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.aiff
+*.onnx
+*.log
+
+# Construction Python et outils locaux
+build/
+dist/
+.coverage
+htmlcov/
+.idea/
+.vscode/
